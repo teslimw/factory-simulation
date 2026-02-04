@@ -1,0 +1,16 @@
+# Bağımlılıklar
+node_modules/
+dist/
+build/
+
+# Ortam değişkenleri (Şifreler vs.)
+.env
+.env.local
+
+# IDE ve OS dosyaları
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Docker
+.docker/

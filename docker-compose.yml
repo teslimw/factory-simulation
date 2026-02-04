@@ -1,0 +1,143 @@
+version: "3.9"
+
+services:
+  # --- FRONTEND (UI) ---
+  frontend:
+    build: ./ui # SON klasöründen UI klasörüne gider
+    container_name: factory_frontend
+    ports:
+      - "80:80"
+    networks:
+      - factory_network
+    depends_on:
+      - elasticsearch
+  # --- ANALYTICS SERVICE
+  service_analytics:
+    build: ./backend/service_analytics
+    container_name: service_analytics
+    environment:
+      - MQTT_HOST=mqtt_broker_backend
+      - MQTT_PORT=1883
+      - MQTT_TOPIC=factory/data
+    ports:
+      - "4000:4000"
+    volumes:
+      - ./backend/service_analytics:/app
+    networks:
+      - factory_network
+    depends_on:
+      - mqtt
+  # --- MQTT BROKER ---
+  mqtt:
+    image: eclipse-mosquitto:2.0
+    container_name: mqtt_broker_backend
+    restart: unless-stopped
+    user: root
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./backend/mqtt_server/config:/mosquitto/config
+      - ./backend/mqtt_server/data:/mosquitto/data
+      - ./backend/mqtt_server/log:/mosquitto/log
+    networks:
+      - factory_network
+
+  # --- FACTORY SIMULATION ---
+  factory_simulation:
+    build: ./backend/service_factory_simulation
+    container_name: factory_simulation
+    volumes:
+      - ./backend/service_factory_simulation:/app/
+      - ./backend/service_factory_simulation/data:/app/data
+    environment:
+      - MQTT_BROKER=mqtt_broker_backend
+      - MQTT_PORT=1883
+      - MQTT_TOPIC=factory/data
+      - CSV_PATH=/app/data/mydata.csv
+      - PUBLISH_INTERVAL=1
+    networks:
+      - factory_network
+
+  # --- HTTP TO LOGSTASH BRIDGE ---
+  http_to_logstash:
+    build: ./backend/http_to_logstash
+    container_name: http_to_logstash
+    environment:
+      - MQTT_BROKER=mqtt_broker_backend
+      - MQTT_PORT=1883
+      - MQTT_TOPIC=factory/data
+      - LOGSTASH_URL=http://logstash:8080
+    ports:
+      - "5001:5001"
+    depends_on:
+      - mqtt
+      - logstash
+    networks:
+      - factory_network
+
+  # --- DATA BRIDGE ---
+  data_bridge:
+    build: ./backend/service_data_bridge
+    container_name: data_bridge
+    environment:
+      - MQTT_BROKER=mqtt_broker_backend
+      - MQTT_PORT=1883
+      - MQTT_TOPIC=factory/data
+      - LOGSTASH_HOST=logstash
+      - LOGSTASH_PORT=5000
+    ports:
+      - "4002:4002"
+    networks:
+      - factory_network
+
+  # --- ELASTICSEARCH ---
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.2.3
+    container_name: elasticsearch
+    environment:
+      - discovery.type=single-node
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+      - xpack.security.enabled=false
+      - xpack.security.enrollment.enabled=false
+    ports:
+      - "9200:9200"
+    volumes:
+      - elk_data:/usr/share/elasticsearch/data
+    networks:
+      - factory_network
+
+  # --- LOGSTASH ---
+  logstash:
+    image: docker.elastic.co/logstash/logstash:9.2.3
+    container_name: logstash
+    volumes:
+      - ./backend/elk/logstash/pipeline:/usr/share/logstash/pipeline
+      - ./backend/elk/logstash/config/logstash.yml:/usr/share/logstash/config/logstash.yml
+    ports:
+      - "8080:8080"
+    environment:
+      - "LS_JAVA_OPTS=-Xms256m -Xmx256m"
+    depends_on:
+      - elasticsearch
+    networks:
+      - factory_network
+
+  # --- KIBANA ---
+  kibana:
+    image: docker.elastic.co/kibana/kibana:9.2.3
+    container_name: kibana
+    ports:
+      - "5601:5601"
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+    depends_on:
+      - elasticsearch
+    networks:
+      - factory_network
+
+networks:
+  factory_network:
+    driver: bridge
+
+volumes:
+  elk_data:

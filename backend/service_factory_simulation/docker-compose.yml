@@ -1,0 +1,19 @@
+services:
+  factory_simulation:
+    build: .
+    container_name: factory_simulation
+    volumes:
+      - ./:/app/
+      - ./data:/app/data
+    environment:
+      - MQTT_BROKER=mqtt_broker_backend
+      - MQTT_PORT=1883
+      - MQTT_TOPIC=factory/data
+      - CSV_PATH=/app/data/mydata.csv
+      - PUBLISH_INTERVAL=1
+    networks:
+      - factory_network
+
+networks:
+  factory_network:
+    external: true

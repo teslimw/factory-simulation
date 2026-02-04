@@ -1,0 +1,18 @@
+version: "3.9"
+
+services:
+  data_bridge:
+    build: .
+    container_name: data_bridge
+    environment:
+      - MQTT_BROKER=mqtt_broker_backend
+      - MQTT_PORT=1883
+      - MQTT_TOPIC=factory/data
+    ports:
+      - "4002:4002"
+    networks:
+      - factory_network
+
+networks:
+  factory_network:
+    external: true
